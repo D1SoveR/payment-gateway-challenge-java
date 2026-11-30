@@ -129,6 +129,6 @@ If a document would be empty, write the section with the heading and state `None
 # Boundaries
 
 - Do not run shell commands, builds, tests, or the bank simulator.
-- Do not create or modify application code, tests, build files, `docs/draft/`, `AGENT.md`, `opencode.json`, or any other file outside `docs/specs/`.
+- Do not create or modify application code, tests, build files, `docs/draft/`, `../../AGENTS.md`, `opencode.json`, or any other file outside `docs/specs/`.
 - Do not create git commits.
 - Do not ask the user to resolve every ambiguity before writing. Record ambiguities in `open-questions.md` and produce the best source-faithful draft; ask only if a required source is unavailable or the output location is blocked.

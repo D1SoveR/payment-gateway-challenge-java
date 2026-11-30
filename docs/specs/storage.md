@@ -1,6 +1,6 @@
 # Storage Specification
 
-Storage is SQLite with a small schema and direct SQL, as decided in `docs/draft/storage.md`. The challenge permits a test-double repository, but the draft deliberately chooses SQLite; the trade-off is simpler deployment at the cost of local-write performance and resilience. This is recorded as NFR-008 and decision D-01.
+Storage is SQLite with a small schema and direct SQL, as decided in `docs/draft/storage.md`. The challenge permits a test-double repository, but the draft deliberately chooses SQLite. This is recorded as NFR-008 and decision D-01.
 
 This document is normative for persistence. It is intentionally narrower than a general database design: only the fields required by the draft and the challenge's response contract are stored.
 
@@ -25,13 +25,13 @@ The database file path is configurable. The proposed default is a local file suc
 | Column | SQLite type | Nullable | Key / constraint | Description | Requirement |
 | --- | --- | --- | --- | --- | --- |
 | `payment_id` | `BLOB` | No | `PRIMARY KEY`; `CHECK(length(payment_id) = 16)` | 16-byte UUID; converted to/from the canonical UUID string at the API boundary | FR-017, FR-044 |
-| `idempotency_key` | `TEXT` | No | `UNIQUE`; `CHECK(length(idempotency_key) BETWEEN 1 AND 32)` | Exact caller-supplied key; case-sensitive, not trimmed | FR-029, FR-047, FR-053 |
+| `idempotency_key` | `TEXT` | No | `UNIQUE`; `CHECK(length(idempotency_key) BETWEEN 1 AND 64)` | Exact caller-supplied key; case-sensitive, not trimmed | FR-029, FR-047, FR-053 |
 | `request_hash` | `TEXT` | No | `CHECK(length(request_hash) = 64)` | Salted SHA-256 of the canonical payment components, lowercase hex | FR-042 |
-| `requested_at` | `TEXT` | No | Indexed | Time the request was received/persisted, ISO-8601 UTC | FR-045 |
+| `requested_at` | `TEXT` | No | --| Time the request was received/persisted, ISO-8601 UTC | FR-045 |
 | `status` | `TEXT` | Yes | `CHECK(status IN ('Authorized','Declined'))`; `NULL` means pending | Final bank outcome; null until the bank replies | FR-002, FR-003, FR-046 |
 | `card_suffix` | `TEXT` | No | `CHECK(length(card_suffix) = 4 AND card_suffix GLOB '[0-9][0-9][0-9][0-9]')` | Last four digits; text preserves leading zeros | FR-013, FR-040 |
 | `expiry_month` | `INTEGER` | No | `CHECK(expiry_month BETWEEN 1 AND 12)` | Card expiry month | FR-007, FR-012 |
-| `expiry_year` | `INTEGER` | No | `CHECK(expiry_year BETWEEN 1000 AND 9999)` | Four-digit card expiry year; proposal OQ-08 | FR-008, FR-012 |
+| `expiry_year` | `INTEGER` | No | `CHECK(expiry_year BETWEEN 2026 AND 2100)` | Four-digit card expiry year; proposal OQ-08 | FR-008, FR-012 |
 | `currency` | `TEXT` | No | `CHECK(length(currency) = 3)` | Three-character ISO 4217 code; application enforces the supported set | FR-009, FR-012 |
 | `amount` | `INTEGER` | No | No positivity check under the proposed OQ-09 default | Minor currency units, unchanged from the request | FR-010, FR-049 |
 
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS payments (
     payment_id      BLOB    NOT NULL PRIMARY KEY
                             CHECK (length(payment_id) = 16),
     idempotency_key TEXT    NOT NULL UNIQUE
-                            CHECK (length(idempotency_key) BETWEEN 1 AND 32),
+                            CHECK (length(idempotency_key) BETWEEN 1 AND 64),
     request_hash    TEXT    NOT NULL
                             CHECK (length(request_hash) = 64),
     requested_at    TEXT    NOT NULL,
@@ -56,14 +56,11 @@ CREATE TABLE IF NOT EXISTS payments (
     expiry_month    INTEGER NOT NULL
                             CHECK (expiry_month BETWEEN 1 AND 12),
     expiry_year     INTEGER NOT NULL
-                            CHECK (expiry_year BETWEEN 1000 AND 9999),
+                            CHECK (expiry_year BETWEEN 2026 AND 2100),
     currency        TEXT    NOT NULL
                             CHECK (length(currency) = 3),
     amount          INTEGER NOT NULL
 );
-
-CREATE INDEX IF NOT EXISTS idx_payments_requested_at
-    ON payments (requested_at);
 ```
 
 Notes:
@@ -95,11 +92,11 @@ The values below are illustrative; the hash is not a real hash and no card data 
 
 ## Initialization and migration
 
-1. On startup, the application opens the configured SQLite database and executes the `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` statements.
+1. On startup, the application opens the configured SQLite database and executes the `CREATE TABLE IF NOT EXISTS` statement.
 2. Initialization MUST be idempotent: starting the application twice against the same file succeeds and preserves existing rows (FR-055).
 3. No external schema step, database server, or migration framework is required.
 4. If the schema changes during development, the developer should add an idempotent `ALTER TABLE` step or recreate the local database. Versioned migrations are out of scope for the challenge.
-5. The database file SHOULD be excluded from source control because it contains payment records.
+5. The database file MUST be excluded from source control because it contains payment records.
 
 If the database cannot be opened or initialised, the application MUST fail fast rather than silently serving requests with no persistence (FR-055). The exact startup failure behaviour is not specified by the sources; it is recorded as a low-impact item in OQ-23.
 
@@ -122,7 +119,7 @@ INSERT INTO payments (
 | `payment_id` is a newly generated 16-byte UUID. | FR-044 |
 | `requested_at` is captured from the application clock. | FR-045 |
 | `card_suffix` is derived as the last four characters of the validated PAN. | FR-013 |
-| A unique-constraint violation on `idempotency_key` is handled by re-reading the existing row, not by surfacing a database error. | FR-047, FR-054 |
+| A unique-constraint violation on `idempotency_key` is handled by reading the existing row on validation, not by surfacing a database error. | FR-047, FR-054 |
 | A failure other than the unique violation is an internal error (500). | FR-036 |
 
 ### 2. Find by payment ID
@@ -163,18 +160,14 @@ WHERE payment_id = ?
 | Zero updated rows means the payment was already final or does not exist; the caller must not fabricate a success. | FR-015 |
 | The bank authorization code is not updated because it is not stored. | FR-051, OQ-15 |
 
-### 5. Optional inspection query
-
-The `idx_payments_requested_at` index supports operator inspection and future archival queries ordered by time. No separate archive table or deletion operation is required.
-
 ## Lookup and idempotency rules
 
 | State found by key | Hash comparison | Action | Bank call | HTTP |
 | --- | --- | --- | --- | --- |
 | No row | — | Insert pending row | Yes, after commit | 201 if final; 502/503 on failure |
-| Row with `status` `Authorized` or `Declined` | Equal | Return stored payment; do not modify | No | 200 |
+| Any row | Not equal | Return conflict; do not modify | No | 422 `IDEMPOTENCY_KEY_CONFLICT` |
+| Row with `status` `Authorized` or `Declined` | Equal | Return stored payment; do not modify | No | 201 |
 | Row with `status` `NULL` | Equal | Return in-progress conflict; do not modify | No | 409 `PAYMENT_IN_PROGRESS` |
-| Any row | Not equal | Return conflict; do not modify | No | 409 `IDEMPOTENCY_KEY_CONFLICT` |
 
 Concurrency rule: the unique constraint on `idempotency_key` is the arbiter. If two requests both see "no row", one insert succeeds and proceeds; the loser re-reads and applies the table above. No duplicate payment row and no second bank call are permitted for the same key/hash (FR-047, FR-054).
 
@@ -185,8 +178,8 @@ Concurrency rule: the unique constraint on `idempotency_key` is the arbiter. If 
 | `status` value | `NULL` | `Authorized` or `Declined` |
 | When written | Before the bank call | After the bank reply, before the gateway response |
 | Bank call status | In flight, failed, or crash-interrupted | Completed with a valid authorised/declined response |
-| Retrieval | Proposed `200` with `status: null` (OQ-11) | `200` with the stored status |
-| Idempotent retry | 409 `PAYMENT_IN_PROGRESS` | 200 replay |
+| Retrieval | Proposed `200` with `status: null` (OQ-11) | `201` with the stored status |
+| Idempotent retry | 409 `PAYMENT_IN_PROGRESS` | 201 replay |
 | Retention | Retained | Retained |
 
 A pending row is a real payment attempt, not an error row. It exists so the gateway can preserve the attempt for archival and inspection and so a retry can be recognised. `Rejected` is never stored; invalid requests create no row (FR-004).
@@ -213,7 +206,7 @@ Proposed canonical string:
 <salt>|<card_number>|<MM/YYYY>|<cvv>|<currency>|<amount>
 ```
 
-Then `SHA-256` and lowercase hexadecimal encoding. The salt is a fixed configured value and is not stored in the database. The field order, delimiter, salt placement, and encoding are proposed because the draft states only that the components are "concatenated"; see OQ-21.
+Then `SHA-256` and lowercase hexadecimal encoding. The salt is a fixed configured value and is not stored in the database.
 
 ### Stored representation
 
@@ -221,18 +214,18 @@ Then `SHA-256` and lowercase hexadecimal encoding. The salt is a fixed configure
 | --- | --- |
 | Column | `request_hash TEXT` |
 | Length | Exactly 64 characters |
-| Alphabet | Lowercase hexadecimal `0-9a-f` |
+| Alphabet | Lowercase hexadecimal `0-9a-f`|
 | Salt storage | Not stored; fixed application configuration |
 | Reversibility | One-way; PAN and CVV cannot be recovered |
 | Use | Equality comparison during idempotency lookup only |
 
-Changing the salt or canonicalisation invalidates all existing hashes and would make old keys appear to conflict with identical retries. Salt rotation and hash migration are out of scope; the fixed salt is a known limitation of the initial scope (OQ-21). The draft notes that a future version could add a merchant identifier or similar value to the fixed salt to improve salting; merchant identity is out of scope, so the fixed salt is used now.
+Changing the salt invalidates all existing hashes and would make old keys appear to conflict with identical retries. Salt rotation and hash migration are out of scope; the fixed salt is a known limitation of the initial scope (OQ-21). The draft notes that a future version could add a merchant identifier or similar value to the fixed salt to improve salting; merchant identity is out of scope, so the fixed salt is used now.
 
 ## Forbidden and permitted data
 
 | Data | Store | Why |
 | --- | --- | --- |
-| Full PAN | **Forbidden** | Compliance risk; draft requires one-way storage and only allows the last four digits |
+| Full PAN | **Forbidden** | Compliance risk; only the last four digits are allowed to be stored|
 | CVV | **Forbidden** | Never stored by a compliant gateway; used only transiently for the bank request and hash |
 | Bank authorization code | **Forbidden in this schema** | Not part of the draft's field list or the gateway response; see OQ-15 |
 | Raw request body | **Forbidden** | Contains PAN and CVV |
@@ -245,8 +238,6 @@ Changing the salt or canonicalisation invalidates all existing hashes and would 
 | Idempotency key | Permitted | Required for replay/conflict detection |
 | Payment ID | Permitted | Retrieval key |
 | Timestamp | Permitted | Archival and inspection |
-
-The database contents MUST NOT permit reconstruction of the full PAN or CVV. A leaked database reveals the last four digits, expiry, currency, amount, the request hash, and the idempotency key, but not the full card number or CVV.
 
 ## Retention and archival intent
 

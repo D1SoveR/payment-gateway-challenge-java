@@ -50,9 +50,9 @@ Request hasher
 Idempotency resolver
   │  find by key
   ├─ key absent ──────────────► persist pending row (atomic insert)
-  ├─ key + same hash + final ─► 200 OK, replay stored body (no bank)
+  ├─ key + same hash + final ─► 201 Created, replay stored body (no bank)
   ├─ key + same hash + pending► 409 PAYMENT_IN_PROGRESS (no bank)
-  └─ key + different hash ────► 409 IDEMPOTENCY_KEY_CONFLICT (no bank)
+  └─ key + different hash ────► 422 IDEMPOTENCY_KEY_CONFLICT (no bank)
   ▼
 Persist pending
   │  status = NULL, requested_at, card suffix, expiry, currency, amount, hash

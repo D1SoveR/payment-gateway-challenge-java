@@ -141,26 +141,26 @@ Use this table to record accepted changes. Until a row is filled in, the proposa
 
 | ID | Decision | Date | Decided by |
 | --- | --- | --- | --- |
-| OQ-01 | Pending | — | — |
-| OQ-02 | Pending | — | — |
-| OQ-03 | Pending | — | — |
-| OQ-04 | Pending | — | — |
-| OQ-05 | Pending | — | — |
-| OQ-06 | Pending | — | — |
-| OQ-07 | Pending | — | — |
-| OQ-08 | Pending | — | — |
-| OQ-09 | Pending | — | — |
-| OQ-10 | Pending | — | — |
+| OQ-01 | The key is provided as `Idempotency-Key` HTTP header | — | — |
+| OQ-02 | Allow between 1 and 32 characters, allow alphanumeric characters, numbers, dashes, dots, pluses, and both slashes (this should cover majority of things used in identifiers)| — | — |
+| OQ-03 | `422 Unprocessable Content`, as per [spec for the header on MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Idempotency-Key#server_error_responses) | — | — |
+| OQ-04 | Successful payment submission should return 200 OK; idempotent repeat request should also return 200 OK | — | — |
+| OQ-05 | Use the field naming from the challenge description; ignore current values in skeleton code | — | — |
+| OQ-06 | Use GBP, USD, and EUR; match case insensitive - all | — | — |
+| OQ-07 | Allow cards expiring in current month; if they are invalidated before end of month, the bank will decline the transaction | — | — |
+| OQ-08 | Expiry year must be defined as four digits | — | — |
+| OQ-09 | Zero and negative values are disallowed; assume high limit of 100 million (in minor units, so 1 million in currency); retail audience won't deal more than that from a card | — | — |
+| OQ-10 | Expiry components should be numbers, CVV should be a string (to ensure we preserve any combination of zeroes - keeping as number means that "008" and "0008" would be the same) | — | — |
 | OQ-11 | Pending | — | — |
 | OQ-12 | Pending | — | — |
-| OQ-13 | Pending | — | — |
+| OQ-13 | Swagger UI is not a deliverable; OpenAPI documentation of the service is a SHOULD, not a MUST | — | — |
 | OQ-14 | Pending | — | — |
 | OQ-15 | Pending | — | — |
 | OQ-16 | Pending | — | — |
-| OQ-17 | Pending | — | — |
-| OQ-18 | Pending | — | — |
-| OQ-19 | Pending | — | — |
-| OQ-20 | Pending | — | — |
+| OQ-17 | The missing route should reply with JSON, carrying the machine error code of NOT_FOUND, and human-readable error message | — | — |
+| OQ-18 | The 405 responses should include informative `Allow` header | — | — |
+| OQ-19 | GET and HEAD on `/payment` should return 405 | — | — |
+| OQ-20 | OPTIONS should return 405 on known routes; unknown routes can fall back to default 404 | — | — |
 | OQ-21 | Pending | — | — |
 | OQ-22 | Pending | — | — |
 | OQ-23 | Pending | — | — |
@@ -169,7 +169,7 @@ Use this table to record accepted changes. Until a row is filled in, the proposa
 | OQ-26 | Pending | — | — |
 | OQ-27 | Pending | — | — |
 | OQ-28 | Pending | — | — |
-| OQ-29 | Pending | — | — |
+| OQ-29 | Unknown fields are ignored; duplicate members are effectively a malformed JSON, and thus should result in 400 response | — | — |
 | OQ-30 | Pending | — | — |
 | OQ-31 | Pending | — | — |
 | OQ-32 | Pending | — | — |
