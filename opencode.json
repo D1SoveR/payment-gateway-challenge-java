@@ -1,0 +1,19 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "allow" }
+  ],
+  "mcp": {
+    "servers": {
+      "intellij": {
+        "type": "remote",
+        "url": "http://127.0.0.1:64342/stream",
+        "disabled": false,
+        "protocol": "auto",
+        "headers": {
+          "IJ_MCP_SERVER_PROJECT_PATH": "/home/d1sover/Development/payment-gateway-challenge-java"
+        }
+      }
+    }
+  }
+}
