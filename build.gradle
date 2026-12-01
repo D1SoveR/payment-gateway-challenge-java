@@ -1,5 +1,6 @@
 plugins {
     id 'java'
+    id 'jacoco'
     id 'org.springframework.boot' version '3.1.5'
     id 'io.spring.dependency-management' version '1.0.15.RELEASE'
 }
@@ -43,11 +44,50 @@ dependencyManagement {
 }
 
 tasks.named('test') {
+    // This snippet ensures that the test suite runs fully on every execution
+    // (by default, Gradle tries to cache the results, and the cache doesn't get invalidated
+    //  in some edge cases, leading to test run exiting 0 when no tests are actually run).
+    outputs.upToDateWhen { false }
     useJUnitPlatform {
         if (project.hasProperty('e2e')) {
             includeTags 'E2E'
         } else if (project.hasProperty('unit')) {
             includeTags 'Unit'
+        }
+    }
+    finalizedBy tasks.named('jacocoTestReport')
+    finalizedBy tasks.named('jacocoTestCoverageVerification')
+}
+
+tasks.named('check') {
+  dependsOn tasks.named('jacocoTestCoverageVerification')
+}
+
+jacoco {
+    // Pin the JaCoCo tool version; https://www.jacoco.org/jacoco/trunk/doc/changes.html
+    toolVersion = '0.8.12'
+}
+
+tasks.named('jacocoTestReport') {
+    dependsOn tasks.named('test')
+    reports {
+        // Human-readable HTML report at build/reports/jacoco/test/html/index.html
+        html.required = true
+        // Machine-readable XML report at build/reports/jacoco/test/jacocoTestReport.xml
+        xml.required = true
+        csv.required = false
+    }
+}
+
+tasks.named('jacocoTestCoverageVerification') {
+    dependsOn tasks.named('test')
+    violationRules {
+        rule {
+            limit {
+                counter = 'BRANCH'
+                value = 'COVEREDRATIO'
+                minimum = 0.85
+            }
         }
     }
 }
