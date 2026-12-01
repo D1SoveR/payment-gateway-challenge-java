@@ -15,8 +15,10 @@ import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("Unit")
 class PaymentRequestValidatorTest {
 
   // Fixed clock: 2026-12-01T10:00:00Z, so "now" is December 2026.

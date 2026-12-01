@@ -6,8 +6,10 @@ import com.checkout.payment.gateway.model.PaymentRecord;
 import com.checkout.payment.gateway.model.PaymentStatus;
 import java.time.Instant;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("Unit")
 class IdempotencyResolverTest {
 
   private static final String HASH = "a".repeat(64);

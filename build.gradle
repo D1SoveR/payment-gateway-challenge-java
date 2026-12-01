@@ -25,5 +25,11 @@ dependencies {
 }
 
 tasks.named('test') {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        if (project.hasProperty('e2e')) {
+            includeTags 'E2E'
+        } else if (project.hasProperty('unit')) {
+            includeTags 'Unit'
+        }
+    }
 }

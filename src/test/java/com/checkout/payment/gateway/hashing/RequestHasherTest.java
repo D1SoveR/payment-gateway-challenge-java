@@ -6,8 +6,10 @@ import com.checkout.payment.gateway.config.GatewayProperties;
 import com.checkout.payment.gateway.model.PaymentRequest;
 import com.checkout.payment.gateway.support.TestPayments;
 import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("Unit")
 class RequestHasherTest {
 
   private static String digits(int length) {
