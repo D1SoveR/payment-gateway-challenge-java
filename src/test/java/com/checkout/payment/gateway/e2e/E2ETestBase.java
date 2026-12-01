@@ -4,7 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
@@ -13,6 +20,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -54,6 +64,97 @@ public abstract class E2ETestBase {
         // The E2E tests assert on error responses (400/404/405/409/422/502/503), so no error may be thrown.
       }
     });
+  }
+
+  @BeforeAll
+  public static void bankSimulatorStart() throws InterruptedException {
+    String containerTool = findContainerTool();
+    runCommand(containerTool, "compose", "up", "-d");
+    waitForBankSimulator();
+  }
+
+  @AfterAll
+  public static void bankSimulatorStop() throws InterruptedException {
+    String containerTool = findContainerTool();
+    runCommand(containerTool, "compose", "down");
+
+    int i = 10;
+    while (i-- > 0) {
+      String output = runCommand(containerTool, "container", "ls", "-a");
+      if (!output.contains(BANK_SIMULATOR_CONTAINER)) { return; }
+      Thread.sleep(1000);
+    }
+  }
+
+  private static final String BANK_SIMULATOR_URL = "http://localhost:8080/";
+  private static final String BANK_SIMULATOR_CONTAINER = "bank_simulator";
+  private static final Duration BANK_SIMULATOR_STARTUP_TIMEOUT = Duration.ofSeconds(10);
+
+  /**
+   * Returns the first available container tool: "podman" if "podman compose version" exits 0,
+   * otherwise "docker" if "docker compose version" exits 0. Fails the test if neither is available.
+   */
+  private static String findContainerTool() {
+    if (commandSucceeds("podman", "compose", "version")) { return "podman"; }
+    if (commandSucceeds("docker", "compose", "version")) { return "docker"; }
+    String message = "bank simulator needs to be started manually: neither podman nor docker is available";
+    System.err.println(message);
+    return Assertions.fail(message);
+  }
+
+  /** Returns true if the command can be started and exits with code 0. */
+  private static boolean commandSucceeds(String... command) {
+    try {
+      Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+      process.getInputStream().readAllBytes(); // drain output to avoid blocking the child; read until it ends
+      return process.waitFor() == 0;
+    } catch (IOException e) {
+      return false; // command not found or cannot be executed
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
+
+  /** Runs the command, returning its combined output; throws if it cannot run or exits non-zero. */
+  private static String runCommand(String... command) {
+    try {
+      Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+      String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8); // read until it ends
+      int exitCode = process.waitFor();
+      if (exitCode != 0) {
+        throw new IllegalStateException(
+            "Command failed with exit code " + exitCode + ": " + String.join(" ", command) + "\n" + output);
+      }
+      return output;
+    } catch (IOException e) {
+      throw new IllegalStateException("Failed to run command: " + String.join(" ", command), e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Interrupted while running command: " + String.join(" ", command), e);
+    }
+  }
+
+  /** Waits until an HTTP request to the bank simulator resolves; any reply counts, result is unimportant. */
+  private static void waitForBankSimulator() throws InterruptedException {
+    HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    HttpRequest request = HttpRequest.newBuilder(URI.create(BANK_SIMULATOR_URL))
+        .timeout(Duration.ofSeconds(2)).GET().build();
+    long deadline = System.nanoTime() + BANK_SIMULATOR_STARTUP_TIMEOUT.toNanos();
+    while (true) {
+      try {
+        client.send(request, HttpResponse.BodyHandlers.discarding());
+        return; // something replied; result unimportant
+      } catch (IOException e) {
+        if (System.nanoTime() >= deadline) {
+          throw new IllegalStateException("bank simulator did not respond on " + BANK_SIMULATOR_URL, e);
+        }
+        Thread.sleep(500);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException("Interrupted while waiting for bank simulator", e);
+      }
+    }
   }
 
   protected static final String FIELD_ID = "id";
