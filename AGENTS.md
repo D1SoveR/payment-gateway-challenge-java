@@ -14,6 +14,8 @@ This project covers an implementation of an API gateway that sits between the me
 * Full test suite can be run with `./gradlew test`
 * If only unit tests need to be run, use `./gradlew test -Punit`
 * If only end-to-end acceptance tests need to be run, use `./gradlew test -Pe2e`
+
+* For manual runs of the application, start the bank mock first, then run `./gradlew bootRun`
 * The bank mock is started using following command: `podman compose up -d`.  
   If there is no `podman` command present, use `docker compose up -d` instead.  
   For teardown, run `podman compose down` (or if unavailable, `docker compose down`).

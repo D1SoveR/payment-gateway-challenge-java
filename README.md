@@ -4,20 +4,19 @@ This is the Java version of the Payment Gateway challenge. If you haven't alread
 
 ## Requirements
 - JDK 17
-- Docker
+- Docker/Podman
 
-## Template structure
+## Commands
 
-src/ - A skeleton SpringBoot Application
+* Built using Gradle, use `./gradlew assemble` to compile the project (verifying)
+* Full test suite can be run with `./gradlew test`
+* If only unit tests need to be run, use `./gradlew test -Punit`
+* If only end-to-end acceptance tests need to be run, use `./gradlew test -Pe2e`
 
-test/ - Some simple JUnit tests
-
-imposters/ - contains the bank simulator configuration. Don't change this
-
-.editorconfig - don't change this. It ensures a consistent set of rules for submissions when reformatting code
-
-docker-compose.yml - configures the bank simulator
-
+* For manual runs of the application, start the bank mock first, then run `./gradlew bootRun`
+* The bank mock is started using following command: `podman compose up -d`.  
+  If there is no `podman` command present, use `docker compose up -d` instead.  
+  For teardown, run `podman compose down` (or if unavailable, `docker compose down`).
 
 ## API Documentation
 For documentation openAPI is included, and it can be found under the following url: **http://localhost:8090/swagger-ui/index.html**
