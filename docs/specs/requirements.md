@@ -156,10 +156,9 @@ Source abbreviations:
 | NFR-006 | MUST | The gateway MUST be locally operational against the supplied bank simulator. | Challenge "Bank simulator", "Starting the simulator"; Context `../../AGENTS.md`, `docker-compose.yml` | With the simulator running on port 8080 and the gateway on 8090, real HTTP payment and retrieval flows succeed. |
 | NFR-007 | MUST | Card-data protection MUST be enforced by design, not only by convention. | Draft `architecture.md` "Data security" | The model and schema omit PAN/CVV fields; validation and serialization only expose the suffix; logging statements cannot receive the full PAN/CVV. |
 | NFR-008 | SHOULD | SQLite's local-write performance and resilience trade-off is accepted for deployment simplicity. | Draft `storage.md` introduction | The implementation uses a single local database file; no database server is required; the trade-off is documented. |
-| NFR-009 | SHOULD | Data access MUST use direct SQL without an ORM. | Draft `storage.md` introduction | Repository code issues SQL directly; no JPA/Hibernate/ORM mapping is used. |
+| NFR-009 | SHOULD | Data access SHOULD use direct SQL without an ORM. | Draft `storage.md` introduction | Repository code issues SQL directly; no JPA/Hibernate/ORM mapping is used. |
 | NFR-010 | SHOULD | Tests SHOULD be deterministic and isolated, including controllable time for expiry validation and isolated storage for each test. | Challenge "automated tests"; Draft `storage.md` | Tests do not depend on the wall clock or share payment rows; the same test suite passes repeatedly. |
 | NFR-011 | SHOULD | External calls SHOULD be bounded by a configured timeout, and sensitive data MUST NOT be logged even on failure. | Draft `architecture.md` "Clear communication"; proposal OQ-12 | A hanging simulator eventually produces the bank-failure response; failure logs contain no PAN/CVV. |
-| NFR-012 | SHOULD | The service SHOULD provide OpenAPI documentation; Swagger UI is not a key deliverable. | Challenge "Documentation"; Context `README.md`; developer decision | An OpenAPI document describes the implemented routes and schemas; no Swagger UI feature work is required. |
 
 ## Cross-cutting acceptance criteria
 

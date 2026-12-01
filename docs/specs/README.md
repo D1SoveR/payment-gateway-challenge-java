@@ -44,22 +44,21 @@ The challenge page references the ISO 4217 currency list and the IETF health-che
 - Card-data protection: no full card number or CVV may be stored, returned, or logged.
 - Automated unit and end-to-end tests and local operation against the simulator.
 - Design documentation and assumptions.
-- OpenAPI documentation of the service (SHOULD); Swagger UI is not a deliverable.
+- Base OpenTelemetry operational traces - with console output.
 
 ### Out of scope
 
 - Merchant authentication, authorisation, API keys, and merchant identity.
 - CORS; all `OPTIONS` requests return 405 without CORS headers.
 - Real acquiring-bank integration or real card-network connectivity.
-- Storing or returning full card numbers, CVV, or any reversible card data.
 - Refunds, voids, captures, partial payments, recurring payments, and payouts.
 - Currencies beyond `GBP`, `USD`, and `EUR`.
-- Minor-currency exponents other than two decimal places.
+   - Minor-currency exponents other than two decimal places.
 - Multi-merchant isolation, rate limiting, fraud scoring, 3-D Secure, and PCI certification.
 - Retention jobs, deletion APIs, reporting APIs, and operational metrics beyond health.
 - A database server, ORM, or migration framework.
 - Modifying the supplied bank simulator configuration in `imposters/` or its `docker-compose.yml` wiring; the simulator is a fixed test double.
-- Swagger UI as a deliverable.
+- Integration with OpenTelemetry metrics collector.
 
 ## Document map
 
@@ -134,84 +133,6 @@ These are visible so reviewers can confirm them. Items that still require a deci
 | A-12 | No automatic retry of bank calls is performed; a failed bank call leaves the payment pending. | OQ-12 |
 | A-13 | Full PAN and CVV exist only in request memory and in the bank request; they are never persisted or logged. | OQ-32 |
 
-## Requirement index
-
-Functional requirements are defined in [`requirements.md`](requirements.md). The index below is the canonical list of IDs; each ID is referenced by `api.md`, `architecture.md`, `storage.md`, and `testing.md` where relevant.
-
-| ID | Title | Level |
-| --- | --- | --- |
-| FR-001 | Create payment endpoint | MUST |
-| FR-002 | Return Authorized outcome | MUST |
-| FR-003 | Return Declined outcome | MUST |
-| FR-004 | Rejected outcome for invalid input | MUST |
-| FR-005 | Required payment fields | MUST |
-| FR-006 | Card number validation | MUST |
-| FR-007 | Expiry month validation | MUST |
-| FR-008 | Expiry year and future validation | MUST |
-| FR-009 | Currency validation | MUST |
-| FR-010 | Amount validation | MUST |
-| FR-011 | CVV validation | MUST |
-| FR-012 | Payment response fields | MUST |
-| FR-013 | Last-four-only card data | MUST |
-| FR-014 | Persist pending before bank call | MUST |
-| FR-015 | Persist final status | MUST |
-| FR-016 | Retrieve payment endpoint | MUST |
-| FR-017 | UUID payment identifier | MUST |
-| FR-018 | Malformed payment ID handling | MUST |
-| FR-019 | Unknown payment handling | MUST |
-| FR-020 | Retrieval response fields | MUST |
-| FR-021 | Health check GET | MUST |
-| FR-022 | Health check HEAD | MUST |
-| FR-023 | Health check method rejection | MUST |
-| FR-024 | Unsupported route handling | MUST |
-| FR-025 | Disallowed method and Allow header | MUST |
-| FR-026 | HEAD mirrors GET | MUST |
-| FR-027 | JSON request and response media type | MUST |
-| FR-028 | Local base URL and port | MUST |
-| FR-029 | Idempotency key requirement | MUST |
-| FR-030 | Idempotent replay | MUST |
-| FR-031 | Idempotency key conflict | MUST |
-| FR-032 | Idempotency lookup ordering | MUST |
-| FR-033 | Bank request contract | MUST |
-| FR-034 | Bank outcome mapping | MUST |
-| FR-035 | Bank failure handling | MUST |
-| FR-036 | Error envelope | MUST |
-| FR-037 | Error code vocabulary | SHOULD |
-| FR-038 | No merchant authentication | MUST |
-| FR-039 | No full card data in responses | MUST |
-| FR-040 | No full card data in storage | MUST |
-| FR-041 | No full card data in logs | MUST |
-| FR-042 | Salted SHA-256 request hash | MUST |
-| FR-043 | SQLite with direct SQL | MUST |
-| FR-044 | Payment ID generation and storage | MUST |
-| FR-045 | Request timestamp persistence | MUST |
-| FR-046 | Pending and final status persistence | MUST |
-| FR-047 | Idempotency key uniqueness | MUST |
-| FR-048 | Payment archival retention | SHOULD |
-| FR-049 | Minor-currency amount | MUST |
-| FR-050 | Status value spelling and casing | MUST |
-| FR-051 | Bank authorization code handling | MUST |
-| FR-052 | Malformed JSON handling | MUST |
-| FR-053 | Idempotency key scope | MUST |
-| FR-054 | Concurrent duplicate request handling | SHOULD |
-| FR-055 | Schema initialisation at startup | MUST |
-| FR-056 | No automatic bank retry | SHOULD |
-| FR-057 | Aggregate validation errors | MUST |
-| NFR-001 | Compilable Java project | MUST |
-| NFR-002 | Automated test coverage | MUST |
-| NFR-003 | Simple and maintainable design | MUST |
-| NFR-004 | Functional API design and architecture | MUST |
-| NFR-005 | Design documentation | MUST |
-| NFR-006 | Local operability against the simulator | MUST |
-| NFR-007 | Card-data security | MUST |
-| NFR-008 | SQLite trade-off accepted | SHOULD |
-| NFR-009 | Direct SQL without ORM | MUST |
-| NFR-010 | Deterministic and isolated tests | SHOULD |
-| NFR-011 | Bounded external calls and sensitive logging | SHOULD |
-| NFR-012 | OpenAPI documentation | SHOULD |
-
-**Counts:** 57 functional requirements and 12 non-functional requirements. 8 are `SHOULD`; the remainder are `MUST`. No `MAY` requirements are used because the sources do not grant optional behaviour beyond what is recorded here.
-
 ## How to review this specification
 
 1. Read [`requirements.md`](requirements.md) first; it is the normative source for behaviour.
@@ -226,7 +147,3 @@ Functional requirements are defined in [`requirements.md`](requirements.md). The
 - **Highest impact:** pending-payment retrieval, bank-failure mapping, hash canonicalisation, request-hash salt, and rejected-attempt persistence.
 - **Security-critical:** no PAN/CVV in logs, storage, responses, exception messages, or test fixtures; salted hashing canonicalisation.
 - **Contract-critical:** `HEAD` behaviour, 404/405/422 responses, `Allow` headers, and the simulator's `/payments` request shape.
-
-## Skeleton reconciliation
-
-The existing code under `src/` is a partial placeholder and is **not** a source of requirements. Its `GET /payment/{id}` route matches the chosen gateway route, but the skeleton has no `POST /payment`, stores payments in an in-memory `HashMap`, omits the full card number from `PostPaymentRequest`, and its request `toString()` includes the CVV. These are implementation gaps to be resolved, not decisions to preserve. They are listed in [`open-questions.md`](open-questions.md) as reconciliation notes.
