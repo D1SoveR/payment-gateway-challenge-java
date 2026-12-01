@@ -87,7 +87,7 @@ Repository lookup by 16-byte UUID
   ├─ not found ───────────────► 404 PAYMENT_NOT_FOUND
   └─ found
        ├─ final status ───────► 200 OK with Authorized/Declined body
-       └─ pending status ─────► 200 OK with status null (proposal OQ-11)
+       └─ pending status ─────► 409 PAYMENT_IN_PROGRESS (OQ-11)
 ```
 
 The retrieval response contains only stored fields; it never reconstructs or reveals card data. The card suffix is stored as text, so leading zeros survive.
@@ -111,16 +111,16 @@ A payment request is identified by the tuple `(idempotency_key, request_hash)`. 
 | Stored key | Stored hash equals new hash | Stored status | Action | HTTP |
 | --- | --- | --- | --- | --- |
 | Absent | — | — | Insert pending, call bank | 201/502/503 |
-| Present | Yes | `Authorized` or `Declined` | Return stored payment; no bank call | 200 |
+| Present | Yes | `Authorized` or `Declined` | Return stored payment; no bank call | 201 |
 | Present | Yes | `NULL` (pending) | Return in-progress conflict; no bank call | 409 `PAYMENT_IN_PROGRESS` |
-| Present | No | Any | Return conflict; no bank call; do not modify the row | 409 `IDEMPOTENCY_KEY_CONFLICT` |
+| Present | No | Any | Return conflict; no bank call; do not modify the row | 422 `IDEMPOTENCY_KEY_CONFLICT` |
 
 ### Concurrency
 
 The storage layer enforces a unique constraint on the idempotency key (FR-047). Two simultaneous requests with the same key can both observe "absent" before either inserts. The atomic insert resolves the race:
 
 - One insert succeeds and proceeds to the bank.
-- The loser re-reads the stored row. If the hash differs, it returns 409 conflict. If the hash matches and the row is final, it replays. If the hash matches and the row is still pending, it returns 409 `PAYMENT_IN_PROGRESS`.
+- The loser re-reads the stored row. If the hash differs, it returns 422 `IDEMPOTENCY_KEY_CONFLICT`. If the hash matches and the row is final, it replays with 201. If the hash matches and the row is still pending, it returns 409 `PAYMENT_IN_PROGRESS`.
 
 The implementation SHOULD keep the database write transaction short and SHOULD NOT hold a transaction open across the bank call. The pending row is committed before the external call, and the final update is a separate write. A crash between the bank call and the status update leaves a pending row; reconciliation of such rows is out of scope and listed in OQ-26.
 
@@ -172,23 +172,23 @@ Validation runs in this order, but all detectable field errors are aggregated in
 6. **Currency** — exactly three characters and in the configured set of no more than three codes; proposed `GBP`, `USD`, `EUR`, uppercase.
 7. **Amount** — integer, no fractional component; minor units; zero/negative accepted under the proposed no-extra-rule default (OQ-09).
 8. **CVV** — string, 3-4 characters, digits only.
-9. **Idempotency key** — 1-32 characters.
+9. **Idempotency key** — 1-64 characters.
 
 Validation errors MUST identify the field and the rule, but MUST NOT include the submitted value. The validator never writes to storage and never calls the bank.
 
 ## Error-reporting model
 
 ```
-Failure source                Envelope error_code        Status
-─────────────────────────────────────────────────────────────
+Failure source                Envelope error             Status
+───────────────────────────────────────────────────────────────
 Malformed body                INVALID_REQUEST_BODY       400
 Field rule violation          VALIDATION_ERROR           400
 Malformed UUID                INVALID_PAYMENT_ID         400
-Missing/invalid key           INVALID_IDEMPOTENCY_KEY   400
-Key/hash mismatch             IDEMPOTENCY_KEY_CONFLICT   409
-Pending replay                PAYMENT_IN_PROGRESS        409
+Missing/invalid key           INVALID_IDEMPOTENCY_KEY    400
+Key/hash mismatch             IDEMPOTENCY_KEY_CONFLICT   422
+Pending replay or retrieval   PAYMENT_IN_PROGRESS        409
 Unknown UUID                  PAYMENT_NOT_FOUND          404
-Unknown route                 ROUTE_NOT_FOUND            404
+Unknown route                 NOT_FOUND                  404
 Unsupported method            METHOD_NOT_ALLOWED         405
 Bank unavailable              BANK_UNAVAILABLE           503
 Unexpected bank response      BANK_ERROR                 502
@@ -198,7 +198,7 @@ Unhandled gateway failure     INTERNAL_ERROR             500
 Rules:
 
 - The `message` is plain English and safe to show to a merchant.
-- The `error_code` is stable and safe for automation.
+- The `error` field is stable and safe for automation.
 - `details[]` is used for validation and names fields/rules only.
 - No error path may include a PAN, CVV, SQL statement, stack trace, salt, or hash input in the response.
 - A 404 for an unknown route is distinct from a 404 for an unknown payment by its code, even though both use HTTP 404.

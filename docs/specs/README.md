@@ -83,7 +83,7 @@ The challenge page references the ISO 4217 currency list and the IETF health-che
 | **Card suffix** | The last four digits of the card number; returned as `last_four_card_digits` and the only card-number data permitted in responses and storage. |
 | **CVV** | Card verification value, 3-4 numeric characters. It is transient input only and MUST NOT be stored, returned, or logged. |
 | **Declined** | Payment status returned when the bank declines the payment. |
-| **Idempotency key** | A caller-supplied, case-sensitive string of 1-32 characters from the allowed identifier set, used for safe retries. |
+| **Idempotency key** | A caller-supplied, case-sensitive string of 1-64 characters from the allowed identifier set, used for safe retries. |
 | **Minor currency unit** | The smallest unit of a currency; for this project all supported currencies are assumed to have two decimal places. |
 | **PAN** | Primary account number, i.e. the full card number. It MUST NOT be stored, returned, or logged. |
 | **Pending** | Internal state of a payment that has been persisted but has no final bank status yet. Represented by a null status. |
@@ -104,12 +104,12 @@ The gateway API uses `/payment` for creation and `/payment/{id}` for retrieval, 
 | D-02 | Expose `POST /payment`, `GET /payment/{id}`, and `GET`/`HEAD /health` on local port `8090`. | Draft `api.md`; `application.properties`; developer route adjustment | Decided. |
 | D-03 | Use UUID payment identifiers, stored as 16 bytes. | Draft `storage.md`; challenge permits any ID format | Decided by draft. |
 | D-04 | Reject invalid input with HTTP 400, a machine-readable error code, and a plain-English message; do not persist and do not call the bank. | Draft `api.md`, `architecture.md`; challenge "Rejected" outcome | Decided by draft. |
-| D-05 | Require an `Idempotency-Key` header of 1-32 allowed characters; replay a final payment when key and request hash match. | Draft `storage.md`; developer decision | Decided. |
+| D-05 | Require an `Idempotency-Key` header of 1-64 allowed characters; replay a final payment when key and request hash match. | Draft `storage.md`; developer decision | Decided. |
 | D-06 | Compute the request hash as salted SHA-256 over full card number, expiry, CVV, currency, and amount; never persist the full PAN or CVV. | Draft `storage.md`, `architecture.md` | Decided by draft. Exact canonicalisation and salt remain in OQ-21. |
 | D-07 | Persist a pending payment before calling the bank and update it to `Authorized` or `Declined` after the reply. | Draft `api.md`, `storage.md` | Decided by draft. |
 | D-08 | Support exactly `GBP`, `USD`, and `EUR`, matched case-insensitively and canonicalised to uppercase. | Challenge currency rule; developer decision | Decided. |
 | D-09 | Use the challenge's field naming in snake_case: `card_number`, `expiry_month`, `expiry_year`, `currency`, `amount`, `cvv`; responses use `id`, `status`, `last_four_card_digits`, `expiry_month`, `expiry_year`, `currency`, `amount`. | Challenge description; developer decision | Decided. Skeleton naming is ignored. |
-| D-10 | Return `200 OK` for a new payment and for an idempotent replay; return `422 Unprocessable Content` for a key/hash mismatch. | Developer decision | Decided. Pending replay remains in OQ-14. |
+| D-10 | Return `201 Created` for a new payment and for an idempotent replay; return `422 Unprocessable Content` for a key/hash mismatch. | Developer decision | Decided. Pending replay remains in OQ-14. |
 | D-11 | Map bank unavailability to `503 Service Unavailable` and unexpected bank responses to `502 Bad Gateway`, leaving the payment pending. | Draft requires clear connection errors; exact codes unspecified | Proposed in OQ-12. |
 | D-12 | Do not implement authentication or CORS; all `OPTIONS` requests return 405. | Draft `api.md`; developer decision | Decided. |
 | D-13 | Provide OpenAPI documentation as a SHOULD; Swagger UI is not a deliverable. | Developer decision | Decided. |
@@ -126,10 +126,10 @@ These are visible so reviewers can confirm them. Items that still require a deci
 | A-04 | Supported currencies are `GBP`, `USD`, and `EUR`, matched case-insensitively and stored/returned in uppercase. | None |
 | A-05 | A card is valid through the end of its expiry month; the current month is accepted and any earlier month is rejected. | None |
 | A-06 | Expiry year is a four-digit calendar year; the bank receives `MM/YYYY` with a zero-padded month. | None |
-| A-07 | A new payment returns `200 OK`; an idempotent replay returns `200 OK` with the original body. | None |
+| A-07 | A new payment returns `201 Created`; an idempotent replay returns `201 Created` with the original body. | None |
 | A-08 | A key/hash mismatch returns `422 Unprocessable Content` with error code `IDEMPOTENCY_KEY_CONFLICT`. | None |
-| A-09 | Retrieval of a pending payment returns `200 OK` with `status: null`; this is a deviation from the challenge's final-status-only response and is flagged. | OQ-11 |
-| A-10 | Error responses use `error_code`, `message`, and optional `details[]`; the code vocabulary is proposed in `api.md`. | OQ-16 |
+| A-09 | Retrieval of a pending payment returns `409 Conflict` with `PAYMENT_IN_PROGRESS`; this resolves the draft's null-status deviation. | OQ-11 |
+| A-10 | Error responses use `error`, `message`, and optional `details[]`; the code vocabulary is defined in `api.md`. | OQ-16 |
 | A-11 | The SQLite database is a configurable local file created at startup; tests may use an isolated or in-memory database. | OQ-23 |
 | A-12 | No automatic retry of bank calls is performed; a failed bank call leaves the payment pending. | OQ-12 |
 | A-13 | Full PAN and CVV exist only in request memory and in the bank request; they are never persisted or logged. | OQ-32 |

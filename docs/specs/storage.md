@@ -178,7 +178,7 @@ Concurrency rule: the unique constraint on `idempotency_key` is the arbiter. If 
 | `status` value | `NULL` | `Authorized` or `Declined` |
 | When written | Before the bank call | After the bank reply, before the gateway response |
 | Bank call status | In flight, failed, or crash-interrupted | Completed with a valid authorised/declined response |
-| Retrieval | Proposed `200` with `status: null` (OQ-11) | `201` with the stored status |
+| Retrieval | `409 PAYMENT_IN_PROGRESS` (OQ-11) | `200 OK` with the stored status |
 | Idempotent retry | 409 `PAYMENT_IN_PROGRESS` | 201 replay |
 | Retention | Retained | Retained |
 

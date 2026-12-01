@@ -21,11 +21,11 @@ This document defines the HTTP contract. Behaviour is normative through the refe
 | --- | --- | --- | --- | --- |
 | `Content-Type` | Request | SHOULD be `application/json` for bodies | A missing or different content type is not specified; see OQ-29 | FR-027 |
 | `Accept` | Request | No | JSON is returned regardless | FR-027 |
-| `Idempotency-Key` | Request | Yes for `POST /payment` | 1-32 characters; letters, digits, `-`, `.`, `+`, `/`, and `\` only; case-sensitive; globally scoped | FR-029, FR-053 |
+| `Idempotency-Key` | Request | Yes for `POST /payment` | 1-64 characters; letters, digits, `-`, `.`, `+`, `/`, and `\` only; case-sensitive; globally scoped | FR-029, FR-053 |
 | `Content-Type` | Response | Yes | `application/json` (except for health check, that gets `application/json+health`)| FR-027 |
 | `Allow` | Response | SHOULD on 405 | Lists supported methods for the route | FR-025 |
 
-The `Idempotency-Key` header name is matched case-insensitively as an HTTP header. Its value MUST contain only letters, digits, `-`, `.`, `+`, `/`, and `\`, MUST be 1-32 characters long, and MUST NOT be trimmed, normalised, or case-folded. Empty values are invalid.
+The `Idempotency-Key` header name is matched case-insensitively as an HTTP header. Its value MUST contain only letters, digits, `-`, `.`, `+`, `/`, and `\`, MUST be 1-64 characters long, and MUST NOT be trimmed, normalised, or case-folded. Empty values are invalid.
 
 ## Endpoint summary
 
@@ -183,7 +183,7 @@ The body is identical in shape to the payment-creation success body:
 }
 ```
 
-If the payment is still pending, the proposed response is `200 OK` with `"status": null` (OQ-11). The challenge only names `Authorized` and `Declined`; this deviation is flagged.
+A payment that is still pending has no final status, so retrieval returns `409 Conflict` with `PAYMENT_IN_PROGRESS` (OQ-11). The challenge only names `Authorized` and `Declined`; every successful retrieval therefore carries one of those two values.
 
 ### Error responses
 
@@ -191,6 +191,7 @@ If the payment is still pending, the proposed response is `200 OK` with `"status
 | --- | --- | --- | --- |
 | `id` is not a valid UUID | 400 | `INVALID_PAYMENT_ID` | FR-018 |
 | No payment with that UUID | 404 | `PAYMENT_NOT_FOUND` | FR-019 |
+| Payment exists but is still pending | 409 | `PAYMENT_IN_PROGRESS` | OQ-11 |
 | Unexpected server failure | 500 | `INTERNAL_ERROR` | FR-036 |
 
 ## `HEAD` behaviour
@@ -203,6 +204,7 @@ If the payment is still pending, the proposed response is `200 OK` with `"status
 | `/payment/{id}` existing | `200 OK`, same headers as `GET`, no body | FR-026 |
 | `/payment/{id}` malformed UUID | `400`, same headers as `GET`, no body | FR-018, FR-026 |
 | `/payment/{id}` unknown UUID | `404`, same headers as `GET`, no body | FR-019, FR-026 |
+| `/payment/{id}` pending payment | `409`, same headers as `GET`, no body | FR-026, OQ-11 |
 | `/payment` | `405`, because there is no `GET /payment` collection resource | FR-025, FR-026 |
 | Any unsupported route | `404` | FR-024 |
 
@@ -258,9 +260,9 @@ All non-2xx JSON responses use the following shape. Field names are **Proposed**
 | `VALIDATION_ERROR` | 400 | One or more request fields violate a rule | FR-004, FR-036, FR-037 |
 | `INVALID_REQUEST_BODY` | 400 | Body is not parseable or cannot be mapped | FR-052 |
 | `INVALID_PAYMENT_ID` | 400 | Path identifier is not a UUID | FR-018 |
-| `INVALID_IDEMPOTENCY_KEY` | 400 | Key is absent, empty, or longer than 32 characters | FR-029 |
+| `INVALID_IDEMPOTENCY_KEY` | 400 | Key is absent, empty, or longer than 64 characters | FR-029 |
 | `IDEMPOTENCY_KEY_CONFLICT` | 422 | Key reused with a different request hash | FR-031 |
-| `PAYMENT_IN_PROGRESS` | 409 | Same key and hash, original still pending | FR-030 |
+| `PAYMENT_IN_PROGRESS` | 409 | Same key and hash with the original still pending, or retrieval of a pending payment | FR-030 |
 | `PAYMENT_NOT_FOUND` | 404 | Valid UUID with no stored payment | FR-019 |
 | `NOT_FOUND` | 404 | No such HTTP route | FR-024 |
 | `METHOD_NOT_ALLOWED` | 405 | Route exists, method unsupported | FR-025 |
@@ -274,8 +276,8 @@ Changing these names is allowed only with a coordinated update to this document,
 
 | Route | `GET` | `POST` | `HEAD` | `PUT` / `PATCH` / `DELETE` | Other |
 | --- | --- | --- | --- | --- | --- |
-| `/payment` | 405 `METHOD_NOT_ALLOWED` | Create payment (200/400/409/422/502/503) | 405 | 405 | 405 |
-| `/payment/{id}` | Retrieve (200/400/404) | 405 | Same as `GET`, no body | 405 | 405 |
+| `/payment` | 405 `METHOD_NOT_ALLOWED` | Create payment (201/400/409/422/502/503) | 405 | 405 | 405 |
+| `/payment/{id}` | Retrieve (200/400/404/409) | 405 | Same as `GET`, no body | 405 | 405 |
 | `/health` | 200 `{"status":"pass"}` | 405 | 200, no body | 405 | 405 |
 | Any other path | 404 `NOT_FOUND` | 404 | 404 | 404 | 404 |
 
@@ -339,8 +341,8 @@ Example with placeholders:
 | Simulator condition | Simulator response | Gateway result | Requirement |
 | --- | --- | --- | --- |
 | Any required simulator field missing | `400 Bad Request` with `error_message` | Should not occur because the gateway validates first. If it does, treat as `BANK_ERROR` (502) and leave pending. | FR-033, FR-035 |
-| Card number ends in `1`, `3`, `5`, `7`, or `9` | `200 OK`, `authorized: true`, random `authorization_code` | Persist `Authorized`, return 200 (new or replay) | FR-002, FR-034 |
-| Card number ends in `2`, `4`, `6`, or `8` | `200 OK`, `authorized: false`, empty `authorization_code` | Persist `Declined`, return 200 (new or replay) | FR-003, FR-034 |
+| Card number ends in `1`, `3`, `5`, `7`, or `9` | `200 OK`, `authorized: true`, random `authorization_code` | Persist `Authorized`, return 201 (new or replay) | FR-002, FR-034 |
+| Card number ends in `2`, `4`, `6`, or `8` | `200 OK`, `authorized: false`, empty `authorization_code` | Persist `Declined`, return 201 (new or replay) | FR-003, FR-034 |
 | Card number ends in `0` | `503 Service Unavailable` with empty body | Leave pending, return 503 `BANK_UNAVAILABLE` | FR-035 |
 | Simulator unreachable or timeout | No response | Leave pending, return 503 `BANK_UNAVAILABLE` | FR-035, NFR-011 |
 | Any other status or unparseable body | Any | Leave pending, return 502 `BANK_ERROR` | FR-035 |
@@ -351,19 +353,19 @@ The simulator's card-number rule applies to the **last digit of the full card nu
 
 ### Authorized payment
 
-Request: valid body, odd-ending simulator card, new key. Response: `200`, `status: Authorized`, bank called once, row stored with `Authorized`.
+Request: valid body, odd-ending simulator card, new key. Response: `201`, `status: Authorized`, bank called once, row stored with `Authorized`.
 
 ### Declined payment
 
-Request: valid body, non-zero even-ending simulator card, new key. Response: `200`, `status: Declined`, bank called once, row stored with `Declined`.
+Request: valid body, non-zero even-ending simulator card, new key. Response: `201`, `status: Declined`, bank called once, row stored with `Declined`.
 
 ### Bank unavailable
 
-Request: valid body, zero-ending simulator card, new key. Response: `503`, `error_code: BANK_UNAVAILABLE`; row stored with null status; no final status. A later `GET` exposes the pending state per OQ-11.
+Request: valid body, zero-ending simulator card, new key. Response: `503`, error code `BANK_UNAVAILABLE`; row stored with null status; no final status. A later `GET` returns `409 PAYMENT_IN_PROGRESS`.
 
 ### Idempotent retry
 
-Request: same body and same `Idempotency-Key` after an authorized payment. Response: `200`, same body and `id`; bank call count unchanged.
+Request: same body and same `Idempotency-Key` after an authorized payment. Response: `201`, same body and `id`; bank call count unchanged.
 
 ### Idempotency conflict
 

@@ -2,6 +2,8 @@
 
 This document defines the test strategy and the requirement-to-test matrix. A requirement is not considered complete until the mapped tests exist and pass. Test identifiers (`T-###`) are stable references for implementation planning; they do not prescribe a framework.
 
+* When asserting responses, verify not just that the numeric properties exist and match expected format, but that they match the input parameters in the request
+
 ## Strategy
 
 | Level | Purpose | Scope | Dependencies |
@@ -28,124 +30,125 @@ Tests MUST NOT commit literal full card numbers or CVVs (NFR-007, NFR-011). Cons
 
 ### Validation
 
-| Test | Inputs | Expected |
-| --- | --- | --- |
-| T-006 | Each of the six payment fields omitted in turn; idempotency key omitted | 400 `VALIDATION_ERROR` or `INVALID_IDEMPOTENCY_KEY`; no row; no bank call |
-| T-007 | Card number lengths 13, 14, 19, 20; letters; spaces; hyphens; plus sign; Unicode digits | 14 and 19 numeric pass; all others fail with a field-level message that does not echo the value |
-| T-008 | Expiry months 0, 1, 12, 13, -1, 4.5, `"04"` | 1 and 12 pass; 0, 13, negative, fraction, and string fail |
-| T-009 | Expiry year/month before, equal to, and after the fixed current month | Past fails; current month passes (proposal OQ-07); future passes; four-digit rule per OQ-08 |
-| T-010 | Currencies `GBP`, `USD`, `EUR`, `gbp`, `US`, `USDD`, `JPY` | Only the three proposed uppercase codes pass; others fail |
-| T-011 | Amounts `1`, `1050`, `10.5`, `"100"`, `0`, `-1` | Integers pass (including zero/negative under the proposed OQ-09 default); fractional/string fail |
-| T-012 | CVVs: 3-digit numeric, 4-digit numeric, 2-digit, 5-digit, non-numeric, leading-zero 3-digit | 3-4 numeric strings pass; 2/5/non-numeric fail; leading zero preserved |
-| T-013 | Request with multiple invalid fields | One 400 response lists all invalid fields (FR-057) |
-| T-014 | Malformed JSON, JSON array, wrong scalar types | 400 `INVALID_REQUEST_BODY`; no row; no bank call |
+| Inputs | Expected |
+| --- | --- |
+| Each of the six payment fields omitted in turn; idempotency key omitted | 400 `VALIDATION_ERROR` or `INVALID_IDEMPOTENCY_KEY`; no row; no bank call |
+| Card number lengths 13, 14, 19, 20; letters; spaces; hyphens; plus sign; Unicode digits | 14 and 19 numeric pass; all others fail with a field-level message that does not echo the value |
+| Expiry months 0, 1, 12, 13, -1, 4.5, `"04"` | 1 and 12 pass; 0, 13, negative, fraction, and string fail |
+| Expiry year/month before, equal to, and after the fixed current month | Past fails; current month passes (proposal OQ-07); future passes; four-digit rule per OQ-08 |
+| Currencies `GBP`, `USD`, `EUR`, `gbp`, `US`, `USDD`, `JPY` | Only the three proposed uppercase codes pass; others fail |
+| Amounts `1`, `1050`, `10.5`, `"100"`, `0`, `-1` | Integers pass (including zero/negative under the proposed OQ-09 default); fractional/string fail |
+| CVVs: 3-digit numeric, 4-digit numeric, 2-digit, 5-digit, non-numeric, leading-zero 3-digit | 3-4 numeric strings pass; 2/5/non-numeric fail; leading zero preserved |
+| Request with multiple invalid fields | One 400 response lists all invalid fields (FR-057) |
+| Malformed JSON, JSON array, wrong scalar types | 400 `INVALID_REQUEST_BODY`; no row; no bank call |
 
 Assertions for T-006 to T-014: no database row is created, no bank client call is recorded, the response is JSON, and the response body contains no submitted PAN or CVV.
 
 ### Hashing
 
-| Test | Inputs | Expected |
-| --- | --- | --- |
-| T-018 | Same canonical input twice; change card number; change expiry; change CVV; change currency; change amount | Deterministic equal hashes for identical input; different hash for every component change; 64 lowercase hex characters; no reversible PAN/CVV in the hash output |
+| Inputs | Expected |
+| --- | --- |
+| Same canonical input twice; change card number; change expiry; change CVV; change currency; change amount | Deterministic equal hashes for identical input; different hash for every component change; 64 lowercase hex characters; no reversible PAN/CVV in the hash output |
 
 Also assert that JSON member order, whitespace, and unrelated formatting do not affect the hash.
 
 ### Idempotency decision
 
-| Test | Scenario | Expected |
-| --- | --- | --- |
-| T-019 | Existing final row, same key, same hash | 200 replay; stored body returned; zero additional bank calls |
-| T-020 | Existing row, same key, different hash (amount/card/expiry/CVV/currency each varied) | 409 `IDEMPOTENCY_KEY_CONFLICT`; row unchanged; zero bank calls |
-| T-021 | Missing, empty, and 33-character key | 400; no row; no bank call |
-| T-022 | 1-character and 32-character keys | Accepted; row created |
-| T-023 | Existing pending row, same key, same hash | 409 `PAYMENT_IN_PROGRESS`; no bank call |
-| T-024 | Two concurrent identical requests | One row; at most one bank call; the other replays or returns in-progress |
-| T-025 | Direct repository insert with a duplicate key | Unique constraint rejects; no second row |
+| Scenario | Expected |
+| --- | --- |
+| Existing final row, same key, same hash | 200 replay; stored body returned; zero additional bank calls |
+| Existing row, same key, different hash (amount/card/expiry/CVV/currency each varied) | 422 `IDEMPOTENCY_KEY_CONFLICT`; row unchanged; zero bank calls |
+| Missing, empty, and 65-character key | 400; no row; no bank call |
+| 1-character and 64-character keys | Accepted; row created |
+| Existing pending row, same key, same hash | 409 `PAYMENT_IN_PROGRESS`; no bank call |
+| Two concurrent identical requests | One row; at most one bank call; the other replays or returns in-progress |
+| Direct repository insert with a duplicate key | Unique constraint rejects; no second row |
 
 ### Bank response classification
 
-| Test | Bank observation | Expected |
-| --- | --- | --- |
-| T-001 | 200 `authorized: true` | `Authorized`; row final; bank called once |
-| T-002 | 200 `authorized: false` | `Declined`; row final; bank called once |
-| T-003 | 503 | Pending; `BANK_UNAVAILABLE`; bank called once |
-| T-004 | Connection refused / timeout | Pending; `BANK_UNAVAILABLE`; no retry |
-| T-005 | 200 malformed body, missing `authorized`, unexpected 4xx/5xx | Pending; `BANK_ERROR` |
+| Bank observation | Expected |
+| --- | --- |
+| 200 `authorized: true` | `Authorized`; row final; bank called once |
+| 200 `authorized: false` | `Declined`; row final; bank called once |
+| 503 | Pending; `BANK_UNAVAILABLE`; bank called once |
+| Connection refused / timeout | Pending; `BANK_UNAVAILABLE`; no retry |
+| 200 malformed body, missing `authorized`, unexpected 4xx/5xx | Pending; `BANK_ERROR` |
 
 ### Repository and UUID
 
-| Test | Expected |
-| --- | --- |
-| T-016 | Schema has no PAN/CVV/authorization-code column; inserted row has suffix, hash, expiry, currency, amount, timestamp, null status |
-| T-043 | Startup DDL twice succeeds; existing rows preserved; no manual schema step |
-| T-044 | `requested_at` is present and stable across the status update |
-| T-045 | Payment ID is a UUID string in the API and 16 bytes in storage; two payments differ |
-| T-047 | No deletion route; an old row remains retrievable |
-| T-050 | Authorization code is neither returned nor stored |
+| Expected |
+| --- |
+| Schema has no PAN/CVV/authorization-code column; inserted row has suffix, hash, expiry, currency, amount, timestamp, null status |
+| Startup DDL twice succeeds; existing rows preserved; no manual schema step |
+| `requested_at` is present and stable across the status update |
+| Payment ID is a UUID string in the API and 16 bytes in storage; two payments differ |
+| No deletion route; an old row remains retrievable |
+| Authorization code is neither returned nor stored |
 
 ## End-to-end API coverage
 
 ### Payment lifecycle
 
-| Test | Scenario | Expected |
-| --- | --- | --- |
-| T-001 | Valid body, odd-ending simulated card, new key | 201 `Authorized`; response has exactly the seven business fields; only suffix card data; bank called once; row final |
-| T-002 | Valid body, non-zero even-ending simulated card, new key | 201 `Declined`; row final; bank called once |
-| T-003 | Valid body, zero-ending simulated card, new key | 503 `BANK_UNAVAILABLE`; row pending; no fabricated status |
-| T-015 | Inspect T-001/T-002 responses | No `card_number`, `cvv`, `authorization_code`, or full PAN; `card_number_last_four` is the four-digit string |
-| T-046 | Inspect status strings from T-001/T-002 and the database | Exactly `Authorized` or `Declined`; no `REJECTED`, lowercase, or whitespace variants |
-| T-049 | Amount `1` and `1050` | Bank and response receive the same minor-unit integer; no scaling |
+| Scenario | Expected |
+| --- | --- |
+| Valid body, odd-ending simulated card, new key | 201 `Authorized`; response has exactly the seven business fields; only suffix card data; bank called once; row final |
+| Valid body, non-zero even-ending simulated card, new key | 201 `Declined`; row final; bank called once |
+| Valid body, zero-ending simulated card, new key | 503 `BANK_UNAVAILABLE`; row pending; no fabricated status |
+| Inspect T-001/T-002 responses | No `card_number`, `cvv`, `authorization_code`, or full PAN; `last_four_card_digits` is the four-digit string |
+| Inspect status strings from T-001/T-002 and the database | Exactly `Authorized` or `Declined`; no `REJECTED`, lowercase, or whitespace variants |
+| Amount `1` and `1050` | Bank and response receive the same minor-unit integer; no scaling |
+
+### Idempotency
+
+| Scenario | Expected |
+| --- | --- |
+| Valid body, odd-ending card number, second request with same key | 201 `Authorized`, second response fully matches first one, no extra call to bank |
+| Valid body, non-zero even-ending card number, second request with same key | 201 `Declined`, second response fully matches first one, no extra call to bank |
+| Valid body, two different odd-ending card numbers, both using same key | 422 error on second response, only one bank call |
+| Valid body, two different non-zero even-ending card numbers, both using same key | 422 error on second response, only one bank call |
+| Valid body, same payment request twice, with two different keys | 201 responses both, two bank calls made |
 
 ### Retrieval
 
-| Test | Request | Expected |
-| --- | --- | --- |
-| T-026 | `GET /payment/{id}` for an authorized and a declined payment | 200; same fields/status as creation; no card data beyond suffix |
-| T-027 | `GET /payment/{random valid UUID}` | 404 `PAYMENT_NOT_FOUND` |
-| T-028 | `/payment/not-a-uuid`, `/payment/123`, malformed hyphenation | 400 `INVALID_PAYMENT_ID` |
-| T-029 | Retrieval of a pending payment | 200 with `status: null` (proposal OQ-11); test must be updated if OQ-11 changes |
+| Request | Expected |
+| --- | --- |
+| `GET /payment/{id}` for an authorized and a declined payment | 200; same fields/status as creation; no card data beyond suffix |
+| `GET /payment/{random valid UUID}` | 404 `PAYMENT_NOT_FOUND` |
+| `/payment/not-a-uuid`, `/payment/123`, malformed hyphenation | 400 `INVALID_PAYMENT_ID` |
+| Retrieval of a pending payment | 409 `PAYMENT_IN_PROGRESS`; no payment body |
 
 ### `HEAD`
 
-| Test | Request | Expected |
-| --- | --- | --- |
-| T-030 | `HEAD /payment/{id}` existing | 200; empty body; same `Content-Type`/length headers as `GET` |
-| T-031 | `HEAD /payment/{id}` malformed and unknown | 400 and 404 respectively; empty body |
-| T-032 | `HEAD /health` | 200; empty body; JSON content type |
-| T-037 | `HEAD /payment` | 405, because there is no GET collection resource (OQ-19) |
+| Request | Expected |
+| --- | --- |
+| `HEAD /payment/{id}` existing | 200; empty body; same `Content-Type`/length headers as `GET` |
+| `HEAD /payment/{id}` malformed and unknown | 400 and 404 respectively; empty body |
+| `HEAD /health` | 200; empty body; JSON content type |
+| `HEAD /payment` | 405, because there is no GET collection resource (OQ-19) |
 
 ### Health
 
-| Test | Request | Expected |
-| --- | --- | --- |
-| T-033 | `GET /health` | 200; `{"status":"pass"}` and no other required fields |
-| T-034 | `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` on `/health` | 405 `METHOD_NOT_ALLOWED`; `Allow` header SHOULD list `GET, HEAD` |
+| Request | Expected |
+| --- | --- |
+| `GET /health` | 200; `{"status":"pass"}` and no other required fields |
+| `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` on `/health` | 405 `METHOD_NOT_ALLOWED`; `Allow` header SHOULD list `GET, HEAD` |
 
 ### Routing and methods
 
-| Test | Request | Expected |
-| --- | --- | --- |
-| T-035 | `GET /unknown`, `POST /unknown`, `GET /payment/{id}`, nested paths | 404 `ROUTE_NOT_FOUND` |
-| T-036 | `PUT`/`DELETE` on `/payment`; `POST`/`PUT`/`PATCH`/`DELETE` on `/payment/{id}`; `PUT`/`PATCH`/`DELETE` on `/health` | 405 `METHOD_NOT_ALLOWED`; `Allow` header |
-| T-038 | `OPTIONS` on known and unknown routes | 405 on known routes, 404 on unknown; no CORS headers (OQ-20) |
-| T-039 | Valid payment and retrieval with no credentials | Success; no auth challenge |
-| T-040 | Successful and error responses | `Content-Type: application/json`; bodies are valid JSON |
+| Request | Expected |
+| --- | --- |
+| `GET /unknown`, `POST /unknown`, `GET /payment/{id}`, nested paths | 404 `NOT_FOUND` |
+| `PUT`/`DELETE` on `/payment`; `POST`/`PUT`/`PATCH`/`DELETE` on `/payment/{id}`; `PUT`/`PATCH`/`DELETE` on `/health` | 405 `METHOD_NOT_ALLOWED`; `Allow` header |
+| `OPTIONS` on known and unknown routes | 405 on known routes, 404 on unknown; no CORS headers (OQ-20) |
+| Valid payment and retrieval with no credentials | Success; no auth challenge |
+| Successful and error responses | `Content-Type: application/json`; bodies are valid JSON |
 
-### Error envelope
+### Error handling
 
-| Test | Scenario | Expected |
-| --- | --- | --- |
-| T-041 | 400 validation, 400 malformed body, 400 bad UUID, 400 bad key, 404 payment, 404 route, 405 method, 409 conflict, 409 in-progress, 502 bank error, 503 bank unavailable | Each has the correct `error_code`, HTTP status, and a plain-English `message`; `details` present for field validation |
-| T-042 | Every error response from negative tests | No full PAN, CVV, SQL, stack trace, salt, or hash input appears; field-level messages name rules, not values |
-
-### Persistence and security
-
-| Test | Method | Expected |
-| --- | --- | --- |
-| T-016 | Dump the test database after a payment | No submitted PAN or CVV anywhere; suffix and 64-hex hash present; no authorization code |
-| T-017 | Capture application logs during valid and invalid payments | No PAN or CVV at any level; request hash, ID, and suffix may appear |
-| T-048 | Bank failure scenario, count outbound calls | Exactly one bank call; no automatic retry (FR-056) |
-| T-054 | Simulate a hanging bank with a short test timeout | Request returns the bank-failure response within the configured bound; no hang |
+| Scenario | Expected |
+| --- | --- |
+| 400 validation, 400 malformed body, 400 bad UUID, 400 bad key, 404 payment, 404 route, 405 method, 422 conflict, 409 in-progress, 502 bank error, 503 bank unavailable | Each has the correct `error`, HTTP status, and a plain-English `message`; `details` present for field validation |
+| Every error response from negative tests | No full PAN, CVV, SQL, stack trace, salt, or hash input appears; field-level messages name rules, not values |
 
 ## Bank simulator contract tests
 
@@ -261,8 +264,8 @@ Manual local flow outline:
 2. Build (`./gradlew assemble`) and start the gateway using the repository's run task.
 3. `GET http://localhost:8090/health` → `200 {"status":"pass"}`.
 4. `POST http://localhost:8090/payment` with a runtime-generated test PAN ending in an odd digit and a generated CVV, plus a fresh `Idempotency-Key` → `201 Authorized`.
-5. Repeat the identical request → `200` with the same `id`, no second bank call.
-6. Change the amount but keep the key → `409 IDEMPOTENCY_KEY_CONFLICT`.
+5. Repeat the identical request → `201` with the same `id`, no second bank call.
+6. Change the amount but keep the key → `422 IDEMPOTENCY_KEY_CONFLICT`.
 7. `GET http://localhost:8090/payment/{id}` → `200` with the stored details.
 8. Repeat with an even final digit → `Declined`; repeat with zero → `503 BANK_UNAVAILABLE`.
 9. Inspect the database and logs: no full PAN or CVV.
@@ -277,7 +280,7 @@ Manual local flow outline:
 - Amount fractional, string, zero, negative.
 - CVV too short, too long, non-numeric.
 - Malformed JSON, array body, wrong scalar types.
-- Missing, empty, 33-character idempotency key.
+- Missing, empty, 65-character idempotency key.
 - Same key with different amount, card, expiry, CVV, or currency.
 - Same key and hash while the original is pending.
 - Unknown payment UUID; malformed payment UUID.
