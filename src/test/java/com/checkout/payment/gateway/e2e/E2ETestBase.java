@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -52,7 +53,11 @@ public abstract class E2ETestBase {
   @BeforeEach
   void configureRestTemplate() {
     RestTemplate delegate = restTemplate.getRestTemplate();
-    delegate.setRequestFactory(new HttpComponentsClientHttpRequestFactory());
+    // Apache HttpClient 5 retries a POST once on HTTP 503/429 by default; that would re-send the
+    // request, and a pending replay would then surface 409 PAYMENT_IN_PROGRESS instead of the
+    // original 503.
+    delegate.setRequestFactory(new HttpComponentsClientHttpRequestFactory(
+        HttpClients.custom().disableAutomaticRetries().build()));
     delegate.setErrorHandler(new ResponseErrorHandler() {
       @Override
       public boolean hasError(ClientHttpResponse response) {
