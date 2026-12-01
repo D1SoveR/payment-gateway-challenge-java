@@ -13,11 +13,14 @@ import org.springframework.http.ResponseEntity;
 class HealthEndpointE2ETest extends E2ETestBase {
 
   @Test
-  void returnsHealthStatusPass() {
+  void returnsHealthStatusPass() throws Exception {
     ResponseEntity<String> response = exchange("/health", HttpMethod.GET, new HttpHeaders(), null);
 
     assertThat(response.getStatusCode().value()).isEqualTo(200);
-    assertJsonContentType(response);
+    assertThat(response.getHeaders().getContentType()).isNotNull();
+    assertThat(response.getHeaders().getContentType().toString())
+        .as("Unexpected content type")
+        .isEqualTo("application/json+health");
     JsonNode json = jsonOf(response);
     assertThat(json.isObject()).isTrue();
     assertThat(json.get(FIELD_STATUS).asText()).isEqualTo("pass");

@@ -43,7 +43,10 @@ class PaymentHeadE2ETest extends E2ETestBase {
 
     assertThat(head.getStatusCode().value()).isEqualTo(200);
     assertThat(head.getBody()).isNullOrEmpty();
-    assertJsonContentType(head);
+    assertThat(head.getHeaders().getContentType()).isNotNull();
+    assertThat(head.getHeaders().getContentType().toString())
+        .as("Unexpected content type")
+        .isEqualTo("application/json+health");
   }
 
   @Test

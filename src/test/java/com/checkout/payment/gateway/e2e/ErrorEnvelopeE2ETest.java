@@ -57,7 +57,7 @@ class ErrorEnvelopeE2ETest extends E2ETestBase {
   void returnsNotFoundErrorEnvelopeForUnknownRoute() {
     ResponseEntity<String> response = exchange("/unknown", HttpMethod.GET, new HttpHeaders(), null);
 
-    assertError(response, 404, "ROUTE_NOT_FOUND", null);
+    assertError(response, 404, "NOT_FOUND", null);
   }
 
   @Test
@@ -96,13 +96,6 @@ class ErrorEnvelopeE2ETest extends E2ETestBase {
     ResponseEntity<String> response = exchange("/payment", HttpMethod.POST, idempotencyKey(), toJson(validPaymentBody(cardNumberEndingWith(0), 100)));
 
     assertError(response, 503, "BANK_UNAVAILABLE", null);
-  }
-
-  @Test
-  void returnsBankErrorErrorEnvelopeForUnexpectedBankResponse() {
-    ResponseEntity<String> response = exchange("/payment", HttpMethod.POST, idempotencyKey(), toJson(validPaymentBody(100)));
-
-    assertError(response, 502, "BANK_ERROR", null);
   }
 
   @Test

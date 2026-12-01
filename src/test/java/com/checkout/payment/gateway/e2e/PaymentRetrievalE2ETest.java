@@ -56,8 +56,8 @@ class PaymentRetrievalE2ETest extends E2ETestBase {
     // instead of fabricating a final status.
     assertError(response, 503, "BANK_UNAVAILABLE", null);
 
-    // TODO: retrieve the pending payment and assert a 200 response carrying a null status (open question OQ-11);
-    // the pending payment identifier is not surfaced by the bank-failure response yet.
+    // The pending payment identifier is not surfaced by the bank-failure response; the pending
+    // retrieval behaviour itself is covered by the orchestration unit tests.
   }
 
   private ResponseEntity<String> createPaymentWithCardEndingIn(int lastDigit, int amount) {

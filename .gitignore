@@ -35,3 +35,6 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### Payment gateway local database ###
+payments.db*

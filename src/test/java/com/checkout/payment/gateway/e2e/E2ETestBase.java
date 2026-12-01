@@ -70,6 +70,9 @@ public abstract class E2ETestBase {
       List.of(FIELD_ID, FIELD_STATUS, FIELD_LAST_FOUR, FIELD_EXPIRY_MONTH, FIELD_EXPIRY_YEAR, FIELD_CURRENCY, FIELD_AMOUNT);
 
   protected ResponseEntity<String> exchange(String path, HttpMethod method, HttpHeaders headers, String body) {
+    if (body != null) {
+      headers.setContentType(MediaType.APPLICATION_JSON);
+    }
     HttpEntity<String> entity = new HttpEntity<>(body, headers);
     return restTemplate.exchange(path, method, entity, String.class);
   }

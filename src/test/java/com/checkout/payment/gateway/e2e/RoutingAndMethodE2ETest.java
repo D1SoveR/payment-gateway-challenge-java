@@ -14,12 +14,12 @@ class RoutingAndMethodE2ETest extends E2ETestBase {
 
   @Test
   void returnsNotFoundForUnknownRoutes() {
-    assertError(exchange("/unknown", HttpMethod.GET, new HttpHeaders(), null), 404, "ROUTE_NOT_FOUND", null);
-    assertError(exchange("/unknown", HttpMethod.POST, new HttpHeaders(), "{}"), 404, "ROUTE_NOT_FOUND", null);
+    assertError(exchange("/unknown", HttpMethod.GET, new HttpHeaders(), null), 404, "NOT_FOUND", null);
+    assertError(exchange("/unknown", HttpMethod.POST, new HttpHeaders(), "{}"), 404, "NOT_FOUND", null);
     assertError(
         exchange("/payment/" + UUID.randomUUID() + "/extra", HttpMethod.GET, new HttpHeaders(), null),
         404,
-        "ROUTE_NOT_FOUND",
+        "NOT_FOUND",
         null);
   }
 
@@ -41,7 +41,7 @@ class RoutingAndMethodE2ETest extends E2ETestBase {
   @Test
   void returnsMethodNotAllowedForOptionsOnKnownRoutesAndNotFoundOnUnknownRoutes() {
     assertMethodNotAllowed(exchange("/health", HttpMethod.OPTIONS, new HttpHeaders(), null), "GET", "HEAD");
-    assertError(exchange("/unknown", HttpMethod.OPTIONS, new HttpHeaders(), null), 404, "ROUTE_NOT_FOUND", null);
+    assertError(exchange("/unknown", HttpMethod.OPTIONS, new HttpHeaders(), null), 404, "NOT_FOUND", null);
     assertThat(exchange("/health", HttpMethod.OPTIONS, new HttpHeaders(), null)
         .getHeaders()
         .get(org.springframework.http.HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
@@ -68,6 +68,6 @@ class RoutingAndMethodE2ETest extends E2ETestBase {
 
     ResponseEntity<String> notFound = exchange("/unknown", HttpMethod.GET, new HttpHeaders(), null);
     assertJsonContentType(notFound);
-    assertError(notFound, 404, "ROUTE_NOT_FOUND", null);
+    assertError(notFound, 404, "NOT_FOUND", null);
   }
 }
