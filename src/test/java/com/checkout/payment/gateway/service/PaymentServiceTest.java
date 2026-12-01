@@ -18,6 +18,7 @@ import com.checkout.payment.gateway.repository.PaymentRepository;
 import com.checkout.payment.gateway.support.InMemoryPaymentRepository;
 import com.checkout.payment.gateway.support.TestPayments;
 import com.checkout.payment.gateway.validator.PaymentRequestValidator;
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,7 +56,7 @@ class PaymentServiceTest {
   }
 
   private PaymentService newService(PaymentRepository paymentRepository, BankClient bankClient) {
-    return new PaymentService(validator, hasher, paymentRepository, bankClient, clock);
+    return new PaymentService(validator, hasher, paymentRepository, bankClient, clock, OpenTelemetry.noop());
   }
 
   // --- create: final outcomes -------------------------------------------------

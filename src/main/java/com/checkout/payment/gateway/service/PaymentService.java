@@ -2,6 +2,7 @@ package com.checkout.payment.gateway.service;
 
 import com.checkout.payment.gateway.bank.BankClient;
 import com.checkout.payment.gateway.bank.BankResult;
+import com.checkout.payment.gateway.bank.BankResult.Kind;
 import com.checkout.payment.gateway.exception.ApiException;
 import com.checkout.payment.gateway.exception.ErrorCode;
 import com.checkout.payment.gateway.hashing.RequestHasher;
@@ -15,6 +16,13 @@ import com.checkout.payment.gateway.repository.PaymentRepository;
 import com.checkout.payment.gateway.validator.PaymentRequestValidator;
 import java.time.Clock;
 import java.util.UUID;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
 import org.springframework.stereotype.Service;
 
 /**
@@ -30,19 +38,22 @@ public class PaymentService {
   private final BankClient bankClient;
   private final IdempotencyResolver resolver;
   private final Clock clock;
+  private final Tracer tracer;
 
   public PaymentService(
       PaymentRequestValidator validator,
       RequestHasher hasher,
       PaymentRepository repository,
       BankClient bankClient,
-      Clock clock) {
+      Clock clock,
+      OpenTelemetry openTelemetry) {
     this.validator = validator;
     this.hasher = hasher;
     this.repository = repository;
     this.bankClient = bankClient;
     this.resolver = new IdempotencyResolver();
     this.clock = clock;
+    this.tracer = openTelemetry.getTracer("com.checkout.payment.gateway");
   }
 
   public PaymentCreationResult create(PaymentRequest request, String idempotencyKey) {
@@ -89,7 +100,7 @@ public class PaymentService {
         request.getAmount(),
         request.getCvv());
 
-    BankResult result = bankClient.send(bankRequest);
+    BankResult result = sendRequestToBank(bankRequest);
     PaymentStatus status = finalStatus(result);
 
     if (!repository.updateStatus(pending.id(), status)) {
@@ -123,6 +134,37 @@ public class PaymentService {
       case IN_PROGRESS -> throw new ApiException(ErrorCode.PAYMENT_IN_PROGRESS);
       case NEW -> throw new ApiException(ErrorCode.INTERNAL_ERROR);
     };
+  }
+
+  /**
+   * Makes the payment request to the bank; the call is wrapped in an OpenTelemetry span
+   * in order to have the duration of the request measured, along with the details of the request
+   * being authorised or declined.
+   *
+   * @param bankRequest  The payment request details
+   * @return             Results of the call; bank reply, or failure to connect
+   */
+  private BankResult sendRequestToBank(BankPaymentRequest bankRequest) {
+
+    Span span = tracer.spanBuilder("PaymentService.sendRequestToBank")
+        .setSpanKind(SpanKind.INTERNAL)
+        .setParent(Context.current())
+        .startSpan();
+
+    try (Scope ignored = span.makeCurrent()) {
+      BankResult result = bankClient.send(bankRequest);
+      span.setStatus(
+          result.kind() == Kind.AUTHORIZED ? StatusCode.OK : StatusCode.ERROR,
+          result.kind().name());
+      return result;
+    } catch (RuntimeException exception) {
+      span.recordException(exception);
+      span.setStatus(StatusCode.ERROR, exception.getClass().getSimpleName());
+      throw exception;
+    } finally {
+      span.end();
+    }
+
   }
 
   private PaymentStatus finalStatus(BankResult result) {

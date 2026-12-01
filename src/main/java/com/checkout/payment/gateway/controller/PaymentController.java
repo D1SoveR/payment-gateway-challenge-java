@@ -8,6 +8,7 @@ import com.checkout.payment.gateway.service.PaymentCreationResult;
 import com.checkout.payment.gateway.service.PaymentService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.opentelemetry.api.trace.Span;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.UUID;
@@ -44,6 +45,14 @@ public class PaymentController {
       @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
       @RequestBody PaymentRequest request) {
     PaymentCreationResult result = paymentService.create(request, idempotencyKey);
+
+    // Register whether we've made an actual request, or replayed the prior result;
+    // this allows us to build metrics to see how often we deal with requests being sent multiple times.
+    Span span = Span.current();
+    if (span != null) {
+      span.setAttribute("cko.payment.idempotency", result.replay() ? "replay" : "request");
+    }
+
     return ResponseEntity.status(HttpStatus.CREATED)
         .contentType(MediaType.APPLICATION_JSON)
         .body(result.response());

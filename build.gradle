@@ -23,9 +23,23 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     implementation 'org.xerial:sqlite-jdbc:3.44.1.0'
+    implementation 'io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.apache.httpcomponents.client5:httpclient5:5.2.1'
+}
+
+dependencyManagement {
+  imports {
+    mavenBom("io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom:2.34.0")
+  }
+  dependencies {
+    // Keep Apache HttpClient 5 on the Spring Boot 3.1 managed version; OpenTelemetry's
+    // instrumentation BOM would otherwise downgrade httpcore5 below what httpclient5 needs.
+    dependency 'org.apache.httpcomponents.client5:httpclient5:5.2.1'
+    dependency 'org.apache.httpcomponents.core5:httpcore5:5.2.3'
+    dependency 'org.apache.httpcomponents.core5:httpcore5-h2:5.2.3'
+  }
 }
 
 tasks.named('test') {
