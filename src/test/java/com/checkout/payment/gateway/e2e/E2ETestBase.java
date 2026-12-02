@@ -96,8 +96,11 @@ public abstract class E2ETestBase {
   private static final Duration BANK_SIMULATOR_STARTUP_TIMEOUT = Duration.ofSeconds(10);
 
   /**
-   * Returns the first available container tool: "podman" if "podman compose version" exits 0,
-   * otherwise "docker" if "docker compose version" exits 0. Fails the test if neither is available.
+   * Determines which of the container runners are available in the environment,
+   * for automatically starting and stopping the bank simulator used in the E2E tests.
+   * Throws if neither can be found; we leave the simulator operation to the user then.
+   *
+   * @return  Command that can be used to run the simulator container
    */
   private static String findContainerTool() {
     if (commandSucceeds("podman", "compose", "version")) { return "podman"; }

@@ -50,3 +50,10 @@ This is the Java version of the Payment Gateway challenge. If you haven't alread
   but I've made sure the key commands and information that would be used by the pipeline (how to build,
   how to test, how to fail on too-low coverage, where to find relevant build artifacts) is listed in
   the ReadMe.
+* Possible sensitive info leaks?  
+  Effort has been in place to make sure the card number and CVV do not leak in any way; they're not
+  stored, explicit logging of them is not done anywhere. I have found that the Spring Boot's own
+  logger may print out the POST payload when set to DEBUG; in that case I'd combine locking the logger
+  level for that part of the code to INFO, and see about input sanitisation on the telemetry collector
+  level, which would be outside the scope of this application - I assume Checkout already has means
+  of scrubbing the telemetry like that.
